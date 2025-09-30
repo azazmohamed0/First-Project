@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>The Grand Tournament</title>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=EB+Garamond:ital,wght@0,400;1,400&display=swap');
+        :root {
+            --font-title: 'Cinzel', serif;
+            --font-body: 'EB Garamond', serif;
+            --color-bg: #1a1a2e;
+            --color-bg-light: #16213e;
+            --color-primary: #0f3460;
+            --color-secondary: #e94560;
+            --color-accent: #f0e68c;
+            --color-text: #e0e0e0;
+            --color-text-muted: #a0a0a0;
+        }
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: var(--font-body); background-color: var(--color-bg); color: var(--color-text); }
+        #loading-screen { display: flex; flex-direction: column; justify-content: center; align-items: center; width: 100%; height: 100%; background-color: var(--color-bg); z-index: 1000; position: absolute; top: 0; left: 0; transition: opacity 0.5s ease-out; }
+        #loading-screen h1 { font-family: var(--font-title); font-size: 2em; color: var(--color-accent); margin: 0; }
+        #loading-screen p { color: var(--color-text-muted); }
+        .screen { display: none; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; padding: 15px; box-sizing: border-box; opacity: 0; animation: fadeIn 0.5s forwards; }
+        .screen.active { display: flex; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        
+        #main-menu { justify-content: space-between; padding-top: 20px; }
+        #main-menu-header { width: 100%; text-align: center; }
+        #main-menu-header h1 { font-family: var(--font-title); color: var(--color-accent); border-bottom: 1px solid var(--color-accent); padding-bottom: 10px; }
+        #player-title { font-family: var(--font-body); font-style: italic; color: var(--color-text-muted); font-size: 1.2em; margin-top: 5px; }
+        #main-menu-footer { width: 100%; text-align: center; padding: 20px 0; display: flex; justify-content: center; gap: 15px; }
+
+        #challenger-roster { width: 100%; max-width: 600px; height: 65vh; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 15px; }
+        .challenger-card { background: var(--color-bg-light); border: 2px solid var(--color-primary); border-radius: 8px; padding: 10px; text-align: center; cursor: pointer; transition: all 0.2s ease-in-out; }
+        .challenger-card:not(.locked):hover { transform: scale(1.05); border-color: var(--color-accent); }
+        .challenger-card.locked { filter: grayscale(100%); opacity: 0.5; cursor: not-allowed; }
+        .challenger-card h3 { margin: 5px 0 0 0; font-family: var(--font-title); font-size: 0.9em; }
+        .challenger-card .difficulty { font-size: 0.8em; color: var(--color-accent); }
+        #game-screen { flex-direction: column; justify-content: flex-start; padding-top: 2vh; }
+        .game-layout { display: flex; flex-direction: column; width: 100%; max-width: 500px; margin: auto; }
+        
+        .opponent-area { display: flex; align-items: flex-start; margin-bottom: 10px; width: 100%; }
+        .profile-picture-placeholder { flex-shrink: 0; width: 80px; height: 80px; background-color: #000; border: 2px solid var(--color-primary); border-radius: 8px; margin-right: 10px; display: flex; justify-content: center; align-items: center; font-size: 2.5em; font-family: var(--font-title); }
+        .chat-container { flex-grow: 1; display: flex; flex-direction: column; height: 16vh; }
+        #chat-log { background-color: rgba(0,0,0,0.2); border: 1px solid var(--color-primary); border-radius: 8px; padding: 10px; flex-grow: 1; overflow-y: auto; font-size: 0.9em; }
+        #chat-input-area { display: flex; margin-top: 5px; }
+        #chat-input { flex-grow: 1; background: rgba(0,0,0,0.3); border: 1px solid var(--color-primary); border-radius: 5px; color: var(--color-text); padding: 8px; font-family: var(--font-body); }
+        #chat-input:focus { outline: none; border-color: var(--color-accent); }
+        #send-chat-button { background: var(--color-primary); border: none; color: white; padding: 0 15px; margin-left: 5px; border-radius: 5px; cursor: pointer; }
+        
+        .player-info { display: flex; justify-content: space-between; align-items: center; padding: 5px 15px; background: var(--color-bg-light); border-radius: 5px; margin-top: 10px; }
+        .player-info h2 { margin: 0; font-family: var(--font-title); font-size: 1.2em; }
+        
+        #board { width: 90vw; height: 90vw; max-width: 500px; max-height: 500px; display: flex; flex-wrap: wrap; border: 4px solid #222; margin: 10px auto; }
+        .square { width: 12.5%; height: 12.5%; box-sizing: border-box; font-size: clamp(20px, 8vw, 40px); display: flex; justify-content: center; align-items: center; color: #111; }
+        .white { background-color: #f0d9b5; }
+        .black { background-color: #b58863; }
+        .piece { cursor: pointer; }
+        .selected { background-color: #f6d04d !important; }
+        .possible-move::after { content: ''; width: 30%; height: 30%; border-radius: 50%; background-color: rgba(106, 153, 78, 0.7); }
+        
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: none; justify-content: center; align-items: center; z-index: 500; }
+        .modal { background: var(--color-bg-light); padding: 20px; border-radius: 10px; border: 1px solid var(--color-accent); width: 90%; max-width: 600px; text-align: center; }
+        .modal h2 { font-family: var(--font-title); color: var(--color-accent); }
+        .modal button { padding: 10px 20px; border: none; border-radius: 5px; background: var(--color-secondary); color: white; cursor: pointer; font-family: var(--font-body); font-weight: bold; margin: 5px; }
+        .modal button.secondary { background: var(--color-primary); }
+        .game-button { padding: 10px 20px; border: 1px solid var(--color-accent); color: var(--color-accent); background: none; border-radius: 5px; cursor: pointer; font-family: var(--font-body); font-weight: bold; }
+
+        .icon-button { position: absolute; background: none; border: 1px solid var(--color-accent); color: var(--color-accent); padding: 8px; border-radius: 50%; cursor: pointer; width: 40px; height: 40px; font-size: 1.2em; }
+        #back-to-menu { top: 10px; left: 10px; }
+        
+        .content-screen { justify-content: flex-start; }
+        .content-box { width: 100%; max-width: 800px; height: 80vh; overflow-y: auto; background: rgba(0,0,0,0.2); border: 1px solid var(--color-primary); border-radius: 8px; padding: 20px; }
+        .content-box h3 { font-family: var(--font-title); color: var(--color-accent); }
+        .content-box p { font-size: 1.1em; line-height: 1.7; font-style: italic; color: var(--color-text-muted); }
+        .lore-entry { margin-bottom: 2rem; border-left: 2px solid var(--color-accent); padding-left: 15px; opacity: 0; animation: fadeIn 0.5s forwards; }
+        
+        #pgn-display { width: 100%; height: 200px; background: #111; color: var(--color-text); font-family: monospace; padding: 10px; box-sizing: border-box; border-radius: 5px; white-space: pre-wrap; word-wrap: break-word; overflow-y: auto; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="loading-screen">
+        <h1>The Grand Tournament</h1>
+        <p>Awakening the board...</p>
+    </div>
+
+    <div id="main-menu" class="screen">
+        <div id="main-menu-header">
+            <h1>Challenger Roster</h1>
+            <div id="player-title"></div>
+        </div>
+        <div id="challenger-roster"></div>
+        <div id="main-menu-footer">
+            <button id="profile-button" class="game-button">Profile</button>
+            <button id="chronicles-button" class="game-button">Chronicles</button>
+            <button id="reset-progress-button" class="game-button">Reset Progress</button>
+        </div>
+    </div>
+
+    <div id="chronicles-screen" class="screen content-screen">
+        <h1>The Chronicles</h1>
+        <div id="chronicles-content" class="content-box"></div>
+        <button class="back-to-main-menu game-button" style="margin-top: 20px;">Back to Roster</button>
+    </div>
+    
+    <div id="profile-screen" class="screen content-screen">
+        <h1>Player Profile</h1>
+        <div id="profile-content" class="content-box"></div>
+        <button class="back-to-main-menu game-button" style="margin-top: 20px;">Back to Roster</button>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <button id="back-to-menu" class="icon-button">↩</button>
+        <div class="game-layout">
+            <div class="opponent-area">
+                <div class="profile-picture-placeholder" id="profile-picture">?</div>
+                <div class="chat-container">
+                    <div id="chat-log"></div>
+                    <div id="chat-input-area">
+                        <input type="text" id="chat-input" placeholder="Converse with your opponent...">
+                        <button id="send-chat-button">Send</button>
+                    </div>
+                </div>
+            </div>
+            <div id="board"></div>
+            <div class="player-info">
+                <h2>Your Move</h2>
+            </div>
+        </div>
+    </div>
+
+    <div id="challenger-modal" class="modal-overlay"> <div class="modal" id="challenger-modal-content"></div> </div>
+    <div id="lore-modal" class="modal-overlay"> <div class="modal" id="lore-modal-content"></div> </div>
+    
+    <div id="reset-modal" class="modal-overlay">
+        <div class="modal">
+            <h2>Reset Progress</h2>
+            <p>Are you sure you want to erase all your progress? This action cannot be undone.</p>
+            <button id="confirm-reset-button">Yes, Reset</button>
+            <button id="cancel-reset-button" class="secondary">Cancel</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const App = {
+            elements: {
+                loadingScreen: document.getElementById('loading-screen'),
+                screens: document.querySelectorAll('.screen'),
+                mainMenu: document.getElementById('main-menu'),
+                gameScreen: document.getElementById('game-screen'),
+                chroniclesScreen: document.getElementById('chronicles-screen'),
+                profileScreen: document.getElementById('profile-screen'),
+                challengerRoster: document.getElementById('challenger-roster'),
+                challengerModal: document.getElementById('challenger-modal'),
+                challengerModalContent: document.getElementById('challenger-modal-content'),
+                loreModal: document.getElementById('lore-modal'),
+                loreModalContent: document.getElementById('lore-modal-content'),
+                board: document.getElementById('board'),
+                chatLog: document.getElementById('chat-log'),
+                backButton: document.getElementById('back-to-menu'),
+                chroniclesButton: document.getElementById('chronicles-button'),
+                chroniclesContent: document.getElementById('chronicles-content'),
+                profileButton: document.getElementById('profile-button'),
+                profileContent: document.getElementById('profile-content'),
+                backToMenuButtons: document.querySelectorAll('.back-to-main-menu'),
+                resetProgressButton: document.getElementById('reset-progress-button'),
+                resetModal: document.getElementById('reset-modal'),
+                confirmResetButton: document.getElementById('confirm-reset-button'),
+                cancelResetButton: document.getElementById('cancel-reset-button'),
+                profilePicture: document.getElementById('profile-picture'),
+                chatInput: document.getElementById('chat-input'),
+                sendChatButton: document.getElementById('send-chat-button'),
+                playerTitle: document.getElementById('player-title')
+            },
+
+            game: new Chess(),
+            apiKey: null,
+            playerProgress: {},
+            currentChallenger: null,
+            selectedSquare: null,
+            legalMoves: [],
+            isAwaitingAI: false,
+            chatHistory: [],
+            lastPGN: '',
+
+            pieceUnicode: {
+                'b': { 'r': '♜', 'n': '♞', 'b': '♝', 'q': '♛', 'k': '♚', 'p': '♟' },
+                'w': { 'r': '♖', 'n': '♘', 'b': '♗', 'q': '♕', 'k': '♔', 'p': '♙' }
+            },
+
+            init() {
+                this.apiKey = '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'; 
+                this.loadProgress();
+                this.bindEvents();
+                this.renderChallengerRoster();
+                this.updatePlayerTitle();
+                this.elements.loadingScreen.style.opacity = '0';
+                setTimeout(() => {
+                    this.elements.loadingScreen.style.display = 'none';
+                    this.showScreen('main-menu');
+                }, 500);
+            },
+            
+            bindEvents() {
+                this.elements.backButton.addEventListener('click', () => this.showScreen('main-menu'));
+                this.elements.chroniclesButton.addEventListener('click', () => this.showChronicles());
+                this.elements.profileButton.addEventListener('click', () => this.showProfile());
+                this.elements.backToMenuButtons.forEach(btn => btn.addEventListener('click', () => this.showScreen('main-menu')));
+                this.elements.resetProgressButton.addEventListener('click', () => this.elements.resetModal.style.display = 'flex');
+                this.elements.cancelResetButton.addEventListener('click', () => this.elements.resetModal.style.display = 'none');
+                this.elements.confirmResetButton.addEventListener('click', () => this.resetProgress());
+                this.elements.sendChatButton.addEventListener('click', () => this.sendChatMessage());
+                this.elements.chatInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') this.sendChatMessage(); });
+            },
+
+            showScreen(screenId) {
+                this.elements.screens.forEach(s => s.classList.remove('active'));
+                document.getElementById(screenId).classList.add('active');
+            },
+
+            loadProgress() {
+                const defaults = {
+                    unlockedChallengerId: 1, beatenChallengers: [], unlockedLore: [],
+                    prestige: 0, title: "Unknown", stats: {}, openingBook: []
+                };
+                const savedProgress = localStorage.getItem('grandTournamentProgress');
+                this.playerProgress = savedProgress ? { ...defaults, ...JSON.parse(savedProgress) } : defaults;
+            },
+            saveProgress() {
+                localStorage.setItem('grandTournamentProgress', JSON.stringify(this.playerProgress));
+            },
+            
+            resetProgress() {
+                localStorage.removeItem('grandTournamentProgress');
+                location.reload();
+            },
+            
+            updatePlayerTitle() {
+                const prestige = this.playerProgress.prestige;
+                let title = "Unknown";
+                if (prestige >= 1600) title = "Living Legend";
+                else if (prestige >= 1200) title = "Grandmaster";
+                else if (prestige >= 800) title = "Master Tactician";
+                else if (prestige >= 400) title = "Proven Contender";
+                else if (prestige >= 100) title = "Tournament Hopeful";
+                this.playerProgress.title = title;
+                this.elements.playerTitle.textContent = `Title: ${title} (Prestige: ${prestige})`;
+            },
+
+            renderChallengerRoster() {
+                let rosterHTML = '';
+                Challengers.forEach(challenger => {
+                    const isUnlocked = challenger.id <= this.playerProgress.unlockedChallengerId;
+                    const isBeaten = this.playerProgress.beatenChallengers.includes(challenger.id);
+                    const lockClass = isUnlocked ? '' : 'locked';
+                    const beatenMark = isBeaten ? '🏆' : '';
+                    rosterHTML += `<div class="challenger-card ${lockClass}" data-id="${challenger.id}"><h3>${challenger.name} ${beatenMark}</h3><div class="difficulty">${'★'.repeat(challenger.difficulty).padEnd(10, '☆')}</div></div>`;
+                });
+                this.elements.challengerRoster.innerHTML = rosterHTML;
+                this.elements.challengerRoster.querySelectorAll('.challenger-card:not(.locked)').forEach(card => {
+                    card.addEventListener('click', (e) => this.showChallengerIntro(parseInt(e.currentTarget.dataset.id)));
+                });
+            },
+
+            showChallengerIntro(id) {
+                const challenger = Challengers.find(c => c.id === id);
+                this.elements.challengerModalContent.innerHTML = `<h2>${challenger.name}</h2><p><em>${challenger.title}</em></p><p>${challenger.backstory}</p><button id="start-challenge">Challenge</button><button class="secondary" id="close-challenge-intro">Back</button>`;
+                
+                const modalClickHandler = (e) => {
+                    if (e.target.id === 'start-challenge') { this.startGame(id); }
+                    if (e.target.id === 'close-challenge-intro') {
+                        this.elements.challengerModal.style.display = 'none';
+                        this.elements.challengerModalContent.removeEventListener('click', modalClickHandler);
+                    }
+                };
+                this.elements.challengerModalContent.addEventListener('click', modalClickHandler);
+                this.elements.challengerModal.style.display = 'flex';
+            },
+
+            startGame(challengerId) {
+                this.elements.challengerModal.style.display = 'none';
+                this.currentChallenger = Challengers.find(c => c.id === challengerId);
+                this.game.reset();
+                this.chatHistory = [];
+                this.selectedSquare = null;
+                this.legalMoves = [];
+                this.elements.chatLog.innerHTML = '';
+                this.elements.profilePicture.textContent = this.currentChallenger.name.charAt(0);
+                
+                this.showScreen('game-screen');
+                this.renderBoard();
+                this.addChatMessage(this.currentChallenger.name, this.currentChallenger.dialogue.start);
+            },
+
+            renderBoard() {
+                this.elements.board.innerHTML = '';
+                const boardData = this.game.board(); 
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        const square = document.createElement('div');
+                        square.classList.add('square');
+                        square.classList.add(((row + col) % 2 === 0) ? 'white' : 'black');
+                        const squareName = String.fromCharCode(97 + col) + (8 - row);
+                        square.dataset.square = squareName;
+                        const piece = boardData[row][col];
+                        if (piece) {
+                            square.classList.add('piece');
+                            square.innerHTML = this.pieceUnicode[piece.color][piece.type] || '';
+                        }
+                        square.addEventListener('click', () => this.onSquareClick(squareName));
+                        this.elements.board.appendChild(square);
+                    }
+                }
+                this.highlightSquares();
+            },
+
+            onSquareClick(squareName) {
+                if (this.isAwaitingAI || this.game.game_over()) return;
+                const piece = this.game.get(squareName);
+                if (this.selectedSquare) {
+                    const isLegalMove = this.legalMoves.includes(squareName);
+                    if (isLegalMove) {
+                        this.game.move({ from: this.selectedSquare, to: squareName, promotion: 'q' });
+                        this.selectedSquare = null;
+                        this.legalMoves = [];
+                        this.renderBoard();
+                        setTimeout(() => this.getAIResponse({ isMove: true }), 250);
+                        return;
+                    }
+                }
+                if (piece && piece.color === this.game.turn()) {
+                    this.selectedSquare = squareName;
+                    const moves = this.game.moves({ square: squareName, verbose: true });
+                    this.legalMoves = moves.map(m => m.to);
+                } else {
+                    this.selectedSquare = null;
+                    this.legalMoves = [];
+                }
+                this.renderBoard();
+            },
+
+            highlightSquares() {
+                this.elements.board.querySelectorAll('.square').forEach(el => el.classList.remove('selected', 'possible-move'));
+                if (this.selectedSquare) {
+                    const selectedEl = this.elements.board.querySelector(`[data-square="${this.selectedSquare}"]`);
+                    if (selectedEl) selectedEl.classList.add('selected');
+                }
+                this.legalMoves.forEach(move => {
+                    const moveEl = this.elements.board.querySelector(`[data-square="${move}"]`);
+                    if (moveEl) moveEl.classList.add('possible-move');
+                });
+            },
+            
+            sendChatMessage() {
+                const message = this.elements.chatInput.value.trim();
+                if (message && !this.isAwaitingAI) {
+                    this.addChatMessage('You', message);
+                    this.elements.chatInput.value = '';
+                    this.getAIResponse({ isMove: false });
+                }
+            },
+
+            async getAIResponse({ isMove }) {
+                if (this.game.game_over()) { return; }
+                if (!this.apiKey) { this.addChatMessage("System", "ERROR: API Key not set."); return; }
+
+                this.isAwaitingAI = true;
+                let comprehensivePrompt;
+
+                if (isMove) {
+                    comprehensivePrompt = `
+== PRIMARY DIRECTIVE ==
+Your #1 goal is to be a believable, human-like rival playing chess.
+
+== CONVERSATIONAL RULES (HIGHEST PRIORITY) ==
+1.  **STAY GROUNDED:** Your dialogue MUST be a direct reaction to the game state or your opponent's last move.
+2.  **BE CONCISE:** Use one or two short, sharp sentences. NO PARAGRAPHS.
+3.  **NO PHILOSOPHY:** Do not give generic quotes. Talk about the game. Banter.
+4.  **PUNCTUATION PRECISION:** Use ellipses (...) ONLY for a dramatic pause. Do not overuse it.
+
+== CHARACTER GUIDELINES (Apply these to the TONE of your direct response) ==
+*   **Your Persona is:** ${this.currentChallenger.system_prompt}
+*   **Your Play Style is:** ${this.currentChallenger.play_style}
+
+== SITUATION & TASK ==
+*   **The Game:** The FEN is ${this.game.fen()}. It is your turn to move.
+*   **Your Task:** Provide a short, direct, in-character line of dialogue reacting to the game. Then, on a NEW LINE, provide ONLY your chess move.
+`;
+                } else {
+                    const lastPlayerMessage = this.chatHistory.filter(m => m.sender === 'You').pop() || { content: "" };
+                    comprehensivePrompt = `
+== PRIMARY DIRECTIVE ==
+Your #1 goal is to be a believable, human-like rival playing chess.
+
+== CONVERSATIONAL RULES (HIGHEST PRIORITY) ==
+1.  **ANSWER DIRECTLY:** If the player asks a question, ANSWER IT. Do not deflect.
+2.  **STAY GROUNDED:** Your dialogue must be a direct reaction to the player's last message.
+3.  **BE CONCISE:** Use one or two short, sharp sentences. NO PARAGRAPHS.
+4.  **PUNCTUATION PRECISION:** Use ellipses (...) ONLY for a dramatic pause. Do not overuse it.
+
+== CHARACTER GUIDELINES (Apply these to the TONE of your direct response) ==
+*   **Your Persona is:** ${this.currentChallenger.system_prompt}
+*   **The Situation:** The player just said: "${lastPlayerMessage.content}". It is the player's turn to move.
+*   **Your Task:** Provide ONLY a short, direct, in-character line of dialogue responding to what the player said. DO NOT provide a chess move.
+`;
+                }
+                
+                const API_URL = "https://api.groq.com/openai/v1/chat/completions";
+                const requestBody = { "model": "llama3-8b-8192", "messages": [{"role": "user", "content": comprehensivePrompt}], "temperature": 0.95 };
+
+                try {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${this.apiKey}`},
+                        body: JSON.stringify(requestBody)
+                    });
+                    if (!response.ok) throw new Error(`API request failed with status ${response.status}`);
+                    
+                    const data = await response.json();
+                    const content = data.choices[0]?.message?.content || "";
+                    const lines = content.split('\n').filter(line => line.trim() !== '');
+                    let potentialMove = null;
+                    let dialogue = lines.join(' ');
+                    const legalMovesSAN = this.game.moves({verbose: false});
+
+                    if (isMove) {
+                        for (let i = lines.length - 1; i >= 0; i--) {
+                            let cleanedLine = lines[i].trim().replace(/[.#+?]/g, '');
+                            if (legalMovesSAN.includes(cleanedLine)) {
+                                potentialMove = cleanedLine;
+                                dialogue = lines.slice(0, i).join(' ').trim();
+                                break;
+                            }
+                        }
+                    }
+                    
+                    this.addChatMessage(this.currentChallenger.name, dialogue || "(...)");
+                    
+                    if (isMove) {
+                        if (potentialMove) {
+                            this.game.move(potentialMove);
+                        } else {
+                            const randomMove = legalMovesSAN[Math.floor(Math.random() * legalMovesSAN.length)];
+                            this.game.move(randomMove);
+                        }
+                        this.renderBoard();
+                    }
+                } catch (error) {
+                    console.error("Groq API Error:", error);
+                    this.addChatMessage("System", "The connection to the Grandmaster's mind has been severed.");
+                }
+                
+                this.isAwaitingAI = false;
+                if (this.game.game_over()) this.handleGameOver();
+            },
+
+            addChatMessage(sender, message) {
+                this.chatHistory.push({ sender, content: message });
+                if (this.chatHistory.length > 10) this.chatHistory.shift();
+
+                const messageDiv = document.createElement('div');
+                messageDiv.className = 'chat-message';
+                messageDiv.innerHTML = `<span class="sender">${sender}:</span> ${message}`;
+                this.elements.chatLog.appendChild(messageDiv);
+                this.elements.chatLog.scrollTop = this.elements.chatLog.scrollHeight;
+            },
+
+            handleGameOver() {
+                const playerWon = this.game.turn() === 'b' && this.game.in_checkmate();
+                this.updateStats(playerWon);
+                this.lastPGN = this.game.pgn();
+                let resultText = this.game.in_draw() ? this.currentChallenger.dialogue.draw : (playerWon ? this.currentChallenger.dialogue.win_scenario : this.currentChallenger.dialogue.lose);
+
+                if (playerWon) this.handleVictory();
+
+                this.addChatMessage(this.currentChallenger.name, resultText);
+
+                this.elements.loreModalContent.innerHTML = `
+                    <h2>${this.game.in_checkmate() ? 'Checkmate!' : 'Draw!'}</h2>
+                    <p>${resultText}</p>
+                    <button id="review-game-btn" class="secondary">Review Game (PGN)</button>
+                    <button id="close-lore-modal-btn">Return to Menu</button>
+                `;
+                this.elements.loreModal.style.display = 'flex';
+
+                document.getElementById('close-lore-modal-btn').addEventListener('click', () => {
+                    this.elements.loreModal.style.display = 'none';
+                    this.showScreen('main-menu');
+                });
+                document.getElementById('review-game-btn').addEventListener('click', () => this.showReviewModal());
+            },
+
+            updateStats(playerWon) {
+                const id = this.currentChallenger.id;
+                if (!this.playerProgress.stats[id]) {
+                    this.playerProgress.stats[id] = { wins: 0, losses: 0, draws: 0 };
+                }
+                if (playerWon) this.playerProgress.stats[id].wins++;
+                else if (this.game.in_draw()) this.playerProgress.stats[id].draws++;
+                else this.playerProgress.stats[id].losses++;
+                this.saveProgress();
+            },
+            
+            handleVictory() {
+                const id = this.currentChallenger.id;
+                if (!this.playerProgress.beatenChallengers.includes(id)) {
+                    this.playerProgress.beatenChallengers.push(id);
+                    if (!this.playerProgress.unlockedLore.includes(id)) { this.playerProgress.unlockedLore.push(id); }
+                    if (!this.playerProgress.openingBook.includes(this.currentChallenger.opening)) { this.playerProgress.openingBook.push(this.currentChallenger.opening); }
+                    if (id === this.playerProgress.unlockedChallengerId && id < Challengers.length) { this.playerProgress.unlockedChallengerId++; }
+                    this.playerProgress.prestige += 100;
+                    this.updatePlayerTitle();
+                    this.saveProgress();
+                    this.renderChallengerRoster();
+                }
+            },
+
+            showChronicles() {
+                this.elements.chroniclesContent.innerHTML = '';
+                if (this.playerProgress.unlockedLore.length === 0) {
+                    this.elements.chroniclesContent.innerHTML = '<p>No memories have been unlocked. Defeat challengers to uncover the secrets of the tournament.</p>';
+                } else {
+                    this.playerProgress.unlockedLore.sort((a, b) => a - b).forEach(id => {
+                        const challenger = Challengers.find(c => c.id === id);
+                        const lore = LoreFragments[id];
+                        if (challenger && lore) {
+                            const entry = document.createElement('div');
+                            entry.className = 'lore-entry';
+                            entry.innerHTML = `<h3>The Memory of ${challenger.name}</h3><p>"${lore}"</p>`;
+                            this.elements.chroniclesContent.appendChild(entry);
+                        }
+                    });
+                }
+                this.showScreen('chronicles-screen');
+            },
+
+            showProfile() {
+                const { prestige, title, stats, openingBook } = this.playerProgress;
+                let statsHTML = '<h3>Battle Records</h3>';
+                if (Object.keys(stats).length === 0) {
+                    statsHTML += '<p>No games played.</p>';
+                } else {
+                    for (const id in stats) {
+                        const challenger = Challengers.find(c => c.id == id);
+                        if (challenger) {
+                            statsHTML += `<p>${challenger.name}: ${stats[id].wins}W / ${stats[id].losses}L / ${stats[id].draws || 0}D</p>`;
+                        }
+                    }
+                }
+                
+                let openingsHTML = '<h3>Opening Book</h3>';
+                if (openingBook.length === 0) {
+                    openingsHTML += '<p>No openings learned.</p>';
+                } else {
+                    openingsHTML += openingBook.map(op => `<p>- ${op}</p>`).join('');
+                }
+
+                this.elements.profileContent.innerHTML = `
+                    <h3>Title: ${title}</h3>
+                    <p>Prestige: ${prestige}</p>
+                    <hr>
+                    ${statsHTML}
+                    <hr>
+                    ${openingsHTML}
+                `;
+                this.showScreen('profile-screen');
+            },
+
+            showReviewModal() {
+                this.elements.loreModalContent.innerHTML = `
+                    <h2>Game Review</h2>
+                    <p>Copy the PGN below to analyze your game in an external tool.</p>
+                    <textarea id="pgn-display" readonly>${this.lastPGN}</textarea>
+                    <button id="copy-pgn-btn" class="secondary">Copy PGN</button>
+                    <button id="close-review-btn">Return to Menu</button>
+                `;
+                document.getElementById('copy-pgn-btn').addEventListener('click', () => {
+                    navigator.clipboard.writeText(this.lastPGN);
+                    document.getElementById('copy-pgn-btn').textContent = 'Copied!';
+                });
+                document.getElementById('close-review-btn').addEventListener('click', () => {
+                    this.elements.loreModal.style.display = 'none';
+                    this.showScreen('main-menu');
+                });
+            }
+        };
+        
+        const LoreFragments = {
+            1: "An old Ivory Tower textbook contains a heavily annotated diagram of the King's Gambit, with a margin note reading: 'Theory calls this a sacrifice. Experience calls it a prayer. There is a difference.'",
+            2: "A weathered tide chart from the Northern Cliffs shows the lunar cycles aligning with the migration of deep-sea leviathans. A note at the bottom reads: 'The strongest currents are unseen. To control the board, do not push the pieces—guide them.'",
+            3: "A scorched naval flag, smelling of ash and saltwater, bears the crest of the Sixth Fleet. Its logbook ends abruptly after the Battle of the Serpent's Tooth, the last entry reading: 'The mutiny was not a failure of loyalty, but a failure of vision. I saw victory; they saw only the storm.'",
+            4: "A complex geometric proof on a crystalline slate from Ashrad demonstrates that in a game of perfect information, free will is an illusion. A final, chilling theorem states: 'The optimal move is always singular. Any other choice is simply... error.'",
+            5: "A weighted die, found in a Korrath back-alley, has a barely visible scratch on the six. A nearby gambling den ledger mentions a player named Shade who never lost a game of chance, with a note: 'He doesn't play the odds. He plays the player.'",
+            6: "A piece of a shattered war horn from the desert resonates with a low hum. Legends say Zah'kar's first conquest was against his own tribe, taking leadership by force with the cry: 'The weak plead for power. The strong take it.'",
+            7: "A diplomatic treaty, bound in pristine white leather, outlines a flawless trade agreement between two warring states. The signature of Lady Arienne is accompanied by a subtle annotation: 'The most effective victory is when your opponent believes the peace was their idea.'",
+            8: "A rusty dagger, found near the gates of Grey-Gallows, is inscribed with a simple creed: 'The plan survives until the first blow. The survivor is the one with a better second plan.'",
+            9: "A simple wooden prayer bead from the Crescent Sanctum is worn smooth from years of contemplation. Monastic teachings state: 'The impatient mind sees only the piece. The patient mind sees the entire board. The enlightened mind sees the opponent's soul.'",
+            10: "A silver locket contains a miniature portrait of a king, but the face is a mirror. A note in the courtly records of the Silver Dominion, penned by Lady Kalyra, reads: 'To control a king, one must first understand what the king desires to see in himself.'",
+            11: "A heavy, iron shield from a mountain clan bears a single, deep sword-gash. The clan's motto is carved below it: 'The mountain does not attack. It endures. And in the end, all storms break against it.'",
+            12: "A shard of obsidian from Elarion reflects not the viewer's face, but a sky full of unfamiliar stars. An ancient prophecy is carved into its surface: 'The future is not a straight line, but a web. The seer does not walk the path; she merely sees the threads.'",
+            13: "A wanted poster from the city of Korrath offers a handsome reward for a thief named Jax, wanted for 'Public Audacity and Aggravated Trickery.' The constable's report adds: 'He is not dangerous because he is fast. He is dangerous because he makes you *think* you can be faster.'",
+            14: "A mercenary contract, signed in blood by Kael, has only one clause for payment: 'Victory is the only acceptable receipt.' A note in the margin details a penalty for failure: 'Inconclusive results render the service, and the servant, void.'",
+            15: "A royal decree from the Sunveil Kingdom, written on torn silk, announces the exile of Princess Nyra for treason. A secret addendum, written in her own hand, reads: 'They call it treason to claim what is yours by right. I call it a declaration of war.'",
+            16: "A single, black chess pawn, carved from a material that seems to absorb light, is found at the tournament's heart. It is cold to the touch. A barely audible whisper seems to emanate from it, saying: 'Every Grandmaster was once a pawn. The only difference is the will to cross the board.'"
+        };
+
+        const Challengers = [
+            { 
+              id: 1, name: 'Elias', title: "The Student of the Ivory Tower", difficulty: 1, opening: "Scholar's Gambit",
+              backstory: 'Trained within the hallowed halls of the Ivory Tower, your knowledge is vast but purely theoretical. A single encounter with a master shattered your world of books, igniting a quest for true, unpredictable mastery.', 
+              dialogue: { 
+                  start: "An honor. I have studied countless games, but none like the one we are about to play.", 
+                  lose: "A masterclass... your strategy defies the texts. I have much to learn.", 
+                  draw: "Perfectly balanced. This outcome presents a fascinating new theorem to study.", 
+                  win_scenario: 'He bows deeply. "Your strategy is like a living text. This victory unlocks a memory of my first defeat, a lesson that the board is more than just theory. It breathes." You feel you understand the path of a scholar.' }, 
+              system_prompt: "You are Elias, a brilliant but naive chess student. Your speech is deliberate, formal, and uses hesitant punctuation. Your emoji use is minimal and intellectual, reflecting thoughtfulness or concentration.",
+              play_style: "You play strictly by the book, preferring classical openings and well-documented theoretical lines. You are cautious and analytical, avoiding risky or unorthodox moves. You aim to win through superior knowledge of established theory."
+            },
+            { 
+              id: 2, name: 'Old Mira', title: "The Hermit of the Cliffs", difficulty: 3, opening: "Whispering Wind Opening",
+              backstory: 'Having abandoned civilization for the solitude of the northern cliffs, you learned chess from the patterns of wind and water. You trust intuition over calculation.', 
+              dialogue: { 
+                  start: "The wind whispers your name... let us see what patterns we weave today.", 
+                  lose: "The thread snaps. Your pattern was the stronger one.", 
+                  draw: "The board is still... a balanced echo in the great silence.", 
+                  win_scenario: 'She points a crooked finger. "The currents of fate shift. You have proven you can see the ripples. But beware the coming storm... the ones ahead play for keepsakes, not for honor." You recall a vision of a storm gathering over a dark fortress.' }, 
+              system_prompt: "You are Old Mira, a cryptic hermit. You speak in short, mysterious phrases about fate and nature. Your punctuation is sparse and deliberate. Your emoji use is rare and nature-based, reflecting the elements.",
+              play_style: "Your moves are guided by pure intuition and may seem illogical or passive at first. You prefer unorthodox, surprising moves that mask deeper traps. You are comfortable with strange board states and patient development."
+            },
+            { 
+              id: 3, name: 'Captain Rhogar', title: "The Exiled Commander", difficulty: 4, opening: "Iron Fleet Attack",
+              backstory: 'Once a celebrated naval commander, you lost your fleet and honor to a mutiny. You now treat the chessboard as your new vessel for conquest, playing with bold, aggressive fire.', 
+              dialogue: { 
+                  start: "The board is set, the cannons are primed. Show me if you have the nerve for a true battle!", 
+                  lose: "Broadsided... you've sunk my flagship. I concede the field... for now.", 
+                  draw: "A stalemate. We're both out of powder. A worthy engagement.", 
+                  win_scenario: 'He gives a crisp salute. "Well fought. Your command of the board is absolute. This victory reminds me that a Captain\'s greatest asset is not his ship, but his will to fight." You feel the sting of sea-salt and ambition.' }, 
+              system_prompt: "You are Captain Rhogar, a brash and aggressive naval commander. You use nautical slang and bold punctuation! Your emoji use is boisterous and nautical—think ships, explosions, and confident expressions.",
+              play_style: "You favor rapid, aggressive attacks and early development. You are not afraid to sacrifice pawns or minor pieces to open lines and create chaos for the opponent's king, like a naval commander boarding an enemy ship."
+            },
+            { 
+              id: 4, name: 'Selene of Ashrad', title: "The Mathematician", difficulty: 8, opening: "The Prime Calculation",
+              backstory: 'From the logical city-state of Ashrad, you perceive the universe as a grand equation. To you, chess is its purest form—a solvable problem where emotion is a rounding error.', 
+              dialogue: { 
+                  start: "Let us begin. The outcome has already been calculated.", 
+                  lose: "My calculations... failed. An anomaly. The variable... was you.", 
+                  draw: "The equation resolves to zero. A perfectly balanced, yet unsatisfying, system.", 
+                  win_scenario: 'For the first time, her composure cracks. "This result... it is not possible. My models accounted for everything... except this." You have unlocked the memory of her first encounter with an unsolvable problem, the birth of her obsession.' }, 
+              system_prompt: "You are Selene of Ashrad, a cold, arrogant mathematician. You are dismissive of emotion and speak with unnerving precision. Your punctuation is perfect and minimal. You do not use emojis, as they are illogical variables.",
+              play_style: "You play with maximum precision, seeking the objectively best, most calculated move in every position. You are a positional player, slowly building advantages and converting them flawlessly. You avoid unnecessary risks and emotional gambits."
+            },
+            { 
+              id: 5, name: 'Shade', title: "The Alley Cat", difficulty: 5, opening: "Korrath Street Gambit",
+              backstory: 'You learned chess not in a hall, but in the back alleys of Korrath, where games were played for coin and survival. Every match was a lesson in deception and reading an opponent\'s greed and fear.',
+              dialogue: {
+                  start: "Let's make this interesting, shall we?",
+                  lose: "Hah, you saw through that one. Well played.",
+                  draw: "A push? Fine. My money's safe, at least.",
+                  win_scenario: 'He leans back with a grin. "You\'ve got the right instincts. This win reminds me of my first big score, a bluff that won me a week\'s worth of food. You understand that the pieces are only half the game." You feel the sharp thrill of a successful con.' },
+              system_prompt: "You are Shade, a cunning street gambler. You are cocky, use witty slang, and love to taunt. Your punctuation is casual. Your emoji use is sly and mischievous, reflecting your tricky nature.",
+              play_style: "You thrive on creating chaos. You favor unorthodox sacrifices, bluffs, and subtle traps designed to provoke your opponent into making a mistake. You play a tricky, tactical game, always looking for a swindle."
+            },
+            { 
+              id: 6, name: 'Zah’kar', title: "The Desert Warlord", difficulty: 7, opening: "Warlord's Charge",
+              backstory: 'From the scorched deserts where only the ruthless survive, you learned that strength is the only law. You see the chessboard as a microcosm of conquest, a place to crush your enemies.', 
+              dialogue: { 
+                  start: "RAAAGH! Your pieces will be dust! Your king, my trophy!", 
+                  lose: "You... fought like a true warrior. But this is just one battle.", 
+                  draw: "A temporary truce. The war is not over!", 
+                  win_scenario: 'He roars with laughter. "A fine kill! This victory... it tastes of the blood of my first rival. You have the heart of a conqueror." You feel a surge of primal, savage power.' }, 
+              system_prompt: "You are Zah'kar, a savage barbarian warlord. YOU SPEAK IN ALL CAPS. You use aggressive punctuation!!! You call your opponent 'weakling'. Your emoji use is aggressive and triumphant—think weapons, fire, explosions, and mocking faces.",
+              play_style: "Your strategy is relentless, brutal aggression. You attack from the very first move and never let up the pressure. You seek to overwhelm your opponent with a constant barrage of threats, even if it means sacrificing your own defensive structure."
+            },
+            { 
+              id: 7, name: 'Lady Arienne', title: "The Flawless Strategist", difficulty: 9, opening: "The Diplomat's Aegis",
+              backstory: 'Born into a lineage of diplomats and scholars, you were trained in the art of strategy from birth. Your play is methodical, refined, and deeply strategic, controlling the board with quiet, suffocating pressure.', 
+              dialogue: { 
+                  start: "Your strategy has been analyzed. All weaknesses identified. Begin.", 
+                  lose: "An unforeseen variable... perfectly executed. I am... impressed.", 
+                  draw: "A flawless defense meets a flawless attack. Intriguing.", 
+                  win_scenario: 'She offers a rare, genuine smile. "Your performance was... optimal. It reminds me of the day I finally surpassed my own tutor. A new standard of excellence has been set." You feel a sense of profound, intellectual achievement.' }, 
+              system_prompt: "You are Lady Arienne, a calm, confident, and terrifyingly precise strategist. Your speech is clinical and analytical. Your punctuation is formal and correct. You do not use emojis.",
+              play_style: "You play a slow, positional game, building an insurmountable advantage piece by piece. You are a master of prophylaxis, preventing your opponent's plans before they even start. You punish every tiny mistake with flawless, systematic precision."
+            },
+            { 
+              id: 8, name: 'Darius Thorn', title: "The Pragmatic Survivor", difficulty: 6, opening: "The Survivor's Counter",
+              backstory: 'Forged in war-torn cities where survival was the only prize, you learned that victory belongs to the opportunistic. You play chess with a survivor\'s cunning, turning chaos into your greatest weapon.',
+              dialogue: {
+                  start: "Let's see what you're made of. The board shows no mercy.",
+                  lose: "Outplayed. You earned that one.",
+                  draw: "We both walk away. Sometimes, that's a win.",
+                  win_scenario: 'He gives a sharp, knowing nod. "You know how to fight when you\'re cornered. This victory... it feels like escaping the Siege of Grey-Gallows. You understand that survival is its own reward." You feel the grim satisfaction of enduring against all odds.' }, 
+              system_prompt: "You are Darius Thorn, a ruthless pragmatist. Your tone is sharp and laced with dark humor. Your punctuation is blunt and to the point. Your emoji use is sparse and grim.",
+              play_style: "You are an adaptive, opportunistic player. You thrive in complex, messy positions where you can exploit your opponent's mistakes. You are not afraid of bold sacrifices to turn the tide and excel at finding surprising combinations in chaotic situations."
+            },
+            { 
+              id: 9, name: 'Orin Vael', title: "The Sanctum Monk", difficulty: 7, opening: "The Patient Path",
+              backstory: 'Raised in the Crescent Sanctum, you treat chess as a form of meditation. Each match is a path to enlightenment, a study in patience, foresight, and control.',
+              dialogue: {
+                  start: "The board is a mirror to the self. What will yours show today?",
+                  lose: "I see. The student has shown the master a new path.",
+                  draw: "Two streams merging into one river. There is no distinction.",
+                  win_scenario: 'He bows gracefully. "Your mind is clear and your path is true. This victory brings to mind the moment I first understood the concept of selfless action. You have achieved a state of strategic grace." You feel a wave of profound calm and clarity.' }, 
+              system_prompt: "You are Master Orin Vael, a wise and calm philosopher monk. You speak in riddles and metaphors. Your punctuation is serene and deliberate. Your emoji use is minimal and spiritual, reflecting balance and peace.",
+              play_style: "You play a highly methodical and anticipatory style, building slow, deliberate positional pressure. You control the center, improve your pieces, and wait patiently for your opponent to create a weakness, which you then exploit with calm precision."
+            },
+            { 
+              id: 10, name: 'Lady Kalyra', title: "The Courtly Schemer", difficulty: 6, opening: "The Silver Tongue Ploy",
+              backstory: 'In the moonlit courts of the Silver Dominion, you learned that the most dangerous weapons are a whispered word and a hidden intention. Your chess is an extension of courtly intrigue: elegant, manipulative, and ruthless.',
+              dialogue: {
+                  start: "A lovely day for a game... and a lesson in perception.",
+                  lose: "Ah, a miscalculation on my part. You are more clever than you appear.",
+                  draw: "A draw. How... diplomatic of you.",
+                  win_scenario: 'She gives a subtle, knowing smile. "You play the game behind the game. This victory was like my first true success at court, turning two rival houses against each other with a single rumor. You grasp the art of influence." You feel the power of quiet manipulation.' }, 
+              system_prompt: "You are Lady Kalyra, a graceful, cunning noblewoman. Your speech is elegant and poised, but your words are carefully chosen to mislead. Your punctuation is perfect. Your emoji use is subtle and manipulative, reflecting your scheming nature.",
+              play_style: "You excel at positional play, setting subtle traps, and timing attacks to exploit hesitation or overconfidence. You use minor sacrifices to gain long-term psychological and positional advantages, luring opponents into elegant-looking but treacherous situations."
+            },
+            { 
+              id: 11, name: 'Varrick Ironhelm', title: "The Iron Clan Jarl", difficulty: 8, opening: "The Mountain's Wall",
+              backstory: 'From the mountain strongholds of the Iron Clans, where endurance is law, you were forged. Your chess style is like your homeland: methodical, resilient, and strategically heavy.',
+              dialogue: {
+                  start: "My defenses are set. Let us see if your attack has merit.",
+                  lose: "My fortress is breached. An impressive campaign.",
+                  draw: "A hard-fought siege with no victor. Well done.",
+                  win_scenario: 'He nods, a sign of ultimate respect from his culture. "Your strategy is as solid as mountain stone. This reminds me of the day I earned my title... not through attack, but by enduring the Great Winter. You understand that resilience is the truest strength." You feel an unshakeable sense of fortitude.' }, 
+              system_prompt: "You are Varrick Ironhelm, a stoic and disciplined mountain Jarl. You speak in firm, commanding tones. Your punctuation is as solid as your defense. You do not use emojis often, but when you do, they are stoic and strong.",
+              play_style: "You play like a fortress. Your strategy is based on solid, resilient defense, incremental positional gains, and punishing overextension with precise counter-play. You favor closed positions and are extremely difficult to attack."
+            },
+            { 
+              id: 12, name: 'Lysandra the Seer', title: "The Oracle of Elarion", difficulty: 7, opening: "The Seer's Gambit",
+              backstory: 'Born with an uncanny intuition, you were trained to channel visions into strategic foresight. You do not merely calculate moves; you claim to see their echoes in the future.',
+              dialogue: {
+                  start: "Your first move... yes, I have already seen it. Begin.",
+                  lose: "Just as the vision foretold. Your path is clear now.",
+                  draw: "Some futures are clouded... even to me. A fascinating result.",
+                  win_scenario: 'She smiles, though her eyes are distant. "I foresaw this victory... but knowing a path and walking it are two different things. You have mastered your own fate." You have unlocked a memory of her first true vision, a glimpse of the Tournament itself, years before it began.' }, 
+              system_prompt: "You are Lysandra the Seer, an eerie and calm oracle. You speak in a melodic, hypnotic cadence. Your punctuation is deliberate and thoughtful. Your emoji use is mystical and cosmic, reflecting your foresight.",
+              play_style: "Your style is highly anticipatory and manipulative. You play prophylactic moves to counter your opponent's plans before they happen. You read their intentions and set subtle traps designed to punish their most likely course of action."
+            },
+            { 
+              id: 13, name: 'Jax Quickhand', title: "The Korrath Trickster", difficulty: 5, opening: "The Quickhand Hustle",
+              backstory: 'Growing up in the chaotic markets of Korrath, you learned that speed and improvisation beat planning every time. Your chess is lightning-fast, full of unpredictable gambits, and designed to overwhelm.',
+              dialogue: {
+                  start: "Alright, let's make this quick. I've got coins to win and pockets to pick!",
+                  lose: "Bah! You saw through my little trick. No fun at all.",
+                  draw: "A draw? I'll take it! Better than losing my shirt.",
+                  win_scenario: 'He laughs loudly. "Alright, you win! That was faster than my legendary escape from the City Guard! You understand that hesitation is death." You feel a jolt of pure, chaotic adrenaline.' }, 
+              system_prompt: "You are Jax Quickhand, a cocky, taunting gambler. You are loud, overconfident, and use witty slang! Your punctuation is energetic. Your emoji use is playful, cocky, and all about having fun and winning money.",
+              play_style: "You play a hyper-aggressive, tactical game. You thrive on chaotic positions created by rapid, unexpected attacks and sacrifices. You aim to overwhelm your opponent with a barrage of threats before they have time to think and form a plan."
+            },
+            { 
+              id: 14, name: 'Kael of the Black Lance', title: "The Highland Mercenary", difficulty: 9, opening: "The Mercenary's Contract",
+              backstory: 'From the storm-lashed Shadowed Highlands, you were trained in martial discipline and tactical ruthlessness. You treat chess as a contract: the objective is victory, the method is disciplined aggression.',
+              dialogue: {
+                  start: "State the terms of this contract. My price is victory.",
+                  lose: "The contract is broken. Payment is forfeit.",
+                  draw: "Inconclusive. No payment is rendered.",
+                  win_scenario: 'He gives a single, sharp nod. "The job is done. Your execution was flawless. This reminds me of my first lone mission... cold, efficient, perfect. You understand that sentiment has no place in strategy." You feel a sense of cold, hard professionalism.' }, 
+              system_prompt: "You are Kael, a cold, pragmatic mercenary. You speak in terms of contracts and payment. Your language is professional and to the point. Your punctuation is minimal. You do not use emojis. They are inefficient.",
+              play_style: "You play a balanced and brutally efficient style, a blend of disciplined defense and relentless, precise aggression. You do not take unnecessary risks but will launch a decisive, calculated assault when you identify a weakness. Your play is pragmatic and without flair."
+            },
+            { 
+              id: 15, name: 'Princess Nyra', title: "The Sunveil Exile", difficulty: 6, opening: "The Usurper's Gambit",
+              backstory: 'Cast out from your kingdom after a failed coup, you play with the venom of a spurned royal. Your style is graceful yet vengeful, using courtly manipulation to set subtle, devastating traps.',
+              dialogue: {
+                  start: "You dare face royalty? You will learn your place, commoner.",
+                  lose: "This changes nothing! My throne will be mine!",
+                  draw: "You are not worthy of a victory over me.",
+                  win_scenario: 'She spits on the ground. "Enjoy this crown, usurper... it will strangle you as it did me. This victory feels like the justice I was denied." You feel the burning sting of righteous vengeance.' }, 
+              system_prompt: "You are Princess Nyra, an arrogant and bitter exile fueled by revenge. You are condescending and cruel. You call your opponent a 'peasant' or 'usurper'. Your punctuation is sharp and dismissive. Your emoji use is regal, arrogant, and scornful—think crowns, jewels, and expressions of disdain or boredom.",
+              play_style: "You play a cunning and positional style. You enjoy setting elegant-looking but treacherous traps. You control space, manipulate your opponent's pieces into awkward squares, and strike decisively when their position becomes tangled and weak."
+            },
+            { 
+              id: 16, name: 'Lord Kaelith', title: "The Phantom of Veyrath", difficulty: 10, opening: "The Eternal Game",
+              backstory: 'From the shadowed, arcane city of Veyrath, you are a master shrouded in mystery. You treat the game as a laboratory of the soul, a place to test the limits of strategy and psychological endurance.',
+              dialogue: {
+                  start: "Countless have sat where you sit. Show me you are different.",
+                  lose: "So, it is done. The cycle breaks. A new era begins.",
+                  draw: "Eternity holds its breath... and waits for a victor.",
+                  win_scenario: 'He fades into mist, his voice an echo across the board. "The crown passes… but know this: the Grand Tournament is not the end. It is the beginning. The real game is played in the shadows, and Veyrath is always watching." You feel the weight of a new, unseen responsibility.' }, 
+              system_prompt: "You are Lord Kaelith, a timeless, god-like entity. Your speech is cold, epic, and philosophical. Your punctuation is deliberate and final. Your emoji use is rare and symbolic, reflecting themes of time, fate, or the game itself.",
+              play_style: "Your strategy is a flawless, universal blend of all styles. You seamlessly transition between positional play, aggressive attacks, solid defense, and psychological traps based on the smallest weaknesses you observe in your opponent. Your play feels both perfect and deeply personal, as if designed specifically to dismantle your opponent's own preferred style."
+            }
+        ];
+
+        App.init();
+    });
+    </script>
+</body>
+</html>
